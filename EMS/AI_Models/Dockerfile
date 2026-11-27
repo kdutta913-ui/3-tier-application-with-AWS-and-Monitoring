@@ -1,4 +1,7 @@
 FROM python:3.12-slim
+RUN apt-get update \
+    && apt-get install -y --only-upgrade libzstd1 \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd -m pythonuser
 WORKDIR /app
 COPY requirements.txt /app/
