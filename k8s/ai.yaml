@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai
+  namespace: ems
+  labels:
+    app: ai
+spec:
+  replicas: 1                    # each Pod loads 7 ML models: memory-heavy
+  selector:
+    matchLabels:
+      app: ai
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: ai
+    spec:
+      containers:
+        - name: ai
+          # TODO: replace <SHA> with the commit SHA of the latest green CI run.
+          image: ghcr.io/kdutta913-ui/ems-ai:36ff0133acb5da98e557b87c45c197af6f0f3fd2
+          ports:
+            - containerPort: 8001
+          env:
+            - name: MONGODB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ems-secrets
+                  key: MONGODB_URL
+          # Loading 7 models takes time. The startup probe gives up to 120s
+          # before liveness/readiness begin, so slow boots are not killed.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Placeholder numbers: replace with YOUR `docker stats` readings.
+          # Rule of thumb: request = normal use, limit = peak + ~30% headroom.
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai                       # must match AI_SERVICE_URL=http://ai:8001
+  namespace: ems
+  labels:
+    app: ai
+spec:
+  type: ClusterIP
+  selector:
+    app: ai
+  ports:
+    - name: http
+      port: 8001
+      targetPort: 8001

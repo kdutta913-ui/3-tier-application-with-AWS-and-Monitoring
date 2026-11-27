@@ -1,0 +1,110 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: ems
+  labels:
+    app: backend
+spec:
+  replicas: 2
+  # The Deployment manages Pods that carry this label.
+  selector:
+    matchLabels:
+      app: backend
+  # Rolling update: replace Pods one at a time, never drop below desired count.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  # Pod template: what every replica looks like.
+  template:
+    metadata:
+      labels:
+        app: backend            # must match selector.matchLabels above
+    spec:
+      containers:
+        - name: backend
+          # Immutable tag = commit SHA from CI (never "latest").
+          image: ghcr.io/kdutta913-ui/ems-backend:36ff0133acb5da98e557b87c45c197af6f0f3fd2
+          ports:
+            - containerPort: 5000
+          # Non-secret settings come from the ConfigMap.
+          env:
+            - name: FRONTEND_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ems-config
+                  key: FRONTEND_URL
+            - name: AI_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ems-config
+                  key: AI_SERVICE_URL
+            # Secrets come from the Secret (created by a command, not committed).
+            - name: MONGODB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ems-secrets
+                  key: MONGODB_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ems-secrets
+                  key: JWT_SECRET
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ems-secrets
+                  key: GEMINI_API_KEY
+          # Ready for traffic? If this fails, the Pod is removed from the Service
+          # (but NOT restarted).
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # Still alive? If this fails, Kubernetes restarts the container.
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # requests = what the scheduler reserves; limits = hard ceiling.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000          # the "node" user in the node image
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: ems
+  labels:
+    app: backend
+spec:
+  type: ClusterIP            # reachable only inside the cluster
+  # Send traffic to every READY Pod that has this label.
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 5000             # the Service's port
+      targetPort: 5000       # the container's port

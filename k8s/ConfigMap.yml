@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ems-config
+  namespace: ems
+data: 
+  FRONTEND_URL: http://localhost:3000
+  AI_SERVICE_URL: http://ai:8001

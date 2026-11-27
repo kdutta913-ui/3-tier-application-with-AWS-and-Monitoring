@@ -30,8 +30,9 @@ jobs:
             build_args: ""
           - name: frontend
             context: EMS/frontend
-            # Baked into the JS at build time (placeholder for CI).
-            build_args: REACT_APP_API_URL=http://localhost:5000/api
+            # Baked into the JS at build time. Relative URL = same origin as
+            # the page, so the Ingress can route /api and /socket.io to the backend.
+            build_args: REACT_APP_API_URL=/api
           - name: ai
             context: EMS/AI_Models
             build_args: ""

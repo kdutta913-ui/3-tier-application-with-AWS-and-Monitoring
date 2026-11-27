@@ -1,0 +1,88 @@
+# LOCAL TESTING ONLY. In real production use managed MongoDB (Atlas) and
+# just change MONGODB_URL in the Secret.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo                # <- this name becomes the hostname "mongo"
+  namespace: ems
+  labels:
+    app: mongo
+spec:
+  clusterIP: None            # "headless": gives a stable DNS name per Pod
+  selector:
+    app: mongo
+  ports:
+    - name: mongo
+      port: 27017
+      targetPort: 27017
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongo
+  namespace: ems
+  labels:
+    app: mongo
+spec:
+  serviceName: mongo         # must match the headless Service above
+  replicas: 1                # single instance: no replica set, fine for local use
+  selector:
+    matchLabels:
+      app: mongo
+  template:
+    metadata:
+      labels:
+        app: mongo
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999       # the "mongodb" user inside the official image
+        fsGroup: 999         # volume files become writable by this group
+      containers:
+        - name: mongo
+          image: mongo:7
+          ports:
+            - containerPort: 27017
+          # tcpSocket is cheap (no process spawned). The old mongosh exec probe
+          # needed a whole Node process and timed out under the CPU limit,
+          # so liveness killed a healthy database.
+          # Startup probe: gives Mongo up to 60s to boot before liveness starts.
+          startupProbe:
+            tcpSocket:
+              port: 27017
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            tcpSocket:
+              port: 27017
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: 27017
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+  # Each Pod gets its OWN persistent disk, which survives Pod restarts.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
