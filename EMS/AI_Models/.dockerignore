@@ -1,0 +1,7 @@
+datasets/
+__pycache__/
+train_*.py
+download_and_merge.py
+engine.py
+.env*
+.git
