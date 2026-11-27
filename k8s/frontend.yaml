@@ -24,7 +24,7 @@ spec:
         - name: frontend
           # TODO: replace <SHA> with the commit SHA of the green CI run that
           # built the unprivileged image with REACT_APP_API_URL=/api.
-          image: ghcr.io/kdutta913-ui/ems-frontend:<SHA>
+          image: ghcr.io/kdutta913-ui/ems-frontend:106906e14c386afb4d59ed253faebe6197637683
           ports:
             - containerPort: 8080
           readinessProbe:

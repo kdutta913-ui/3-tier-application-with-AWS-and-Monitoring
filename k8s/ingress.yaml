@@ -1,0 +1,60 @@
+# One entry point for the whole app (same origin, so no CORS between services):
+#   /            -> frontend
+#   /api         -> backend
+#   /socket.io   -> backend (WebSocket, needs sticky sessions with 2 replicas)
+#
+# Two Ingress objects because the annotations differ per backend.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: frontend
+  namespace: ems
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: backend
+  namespace: ems
+  annotations:
+    # Sticky sessions: the controller sets a cookie so one client keeps
+    # hitting the same backend Pod. Socket.IO's polling handshake breaks
+    # without this when there is more than one replica.
+    nginx.ingress.kubernetes.io/affinity: "cookie"
+    nginx.ingress.kubernetes.io/session-cookie-name: "ems-route"
+    nginx.ingress.kubernetes.io/session-cookie-max-age: "3600"
+    # Keep long-lived WebSocket connections open.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 5000
+          # "." is not allowed in a Prefix path by ingress-nginx validation,
+          # so this one uses ImplementationSpecific (the controller decides).
+          - path: /socket.io
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 5000
