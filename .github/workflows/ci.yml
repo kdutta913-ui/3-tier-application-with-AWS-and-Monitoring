@@ -1,0 +1,95 @@
+name: CI Pipeline
+
+# WHEN does this run?
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Default: read-only token. Jobs ask for more only if they need it.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    # This job needs to push images to GHCR, so it gets "packages: write".
+    permissions:
+      contents: read
+      packages: write
+
+    # Run this job 3 times in parallel, once per service.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: backend
+            context: EMS/backend
+            build_args: ""
+          - name: frontend
+            context: EMS/frontend
+            # Baked into the JS at build time (placeholder for CI).
+            build_args: REACT_APP_API_URL=http://localhost:5000/api
+          - name: ai
+            context: EMS/AI_Models
+            build_args: ""
+
+    steps:
+      # 1. Get the code onto the runner.
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # 2. Docker build engine with caching support.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # 3. Image names must be lowercase.
+      - name: Set image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ems-${{ matrix.name }}" >> "$GITHUB_ENV"
+
+      # 4. Log in to GitHub Container Registry (only when we will push).
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 5. Build the image locally on the runner (not pushed yet).
+      #    Tag = commit SHA, so every image maps to exactly one commit.
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          load: true
+          push: false
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: ${{ matrix.build_args }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      # 6. Security scan. Fails the job on HIGH/CRITICAL vulnerabilities
+      #    that already have a fix available.
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      # 7. Only after build AND scan pass, and only on main, push the image.
+      #    Docker reuses the cached layers, so this step is fast.
+      - name: Push image
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: ${{ matrix.build_args }}
+          cache-from: type=gha,scope=${{ matrix.name }}
