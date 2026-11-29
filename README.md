@@ -203,17 +203,3 @@ Known gaps, listed honestly:
 - **NetworkPolicies are not written**, and kind's default network plugin would not enforce them.
 - Not yet done: pinning GitHub Actions by commit SHA, pinning the remaining Python dependencies, pushing images to ECR from CI through the OIDC role, and automatically updating image tags for GitOps.
 
-## Troubleshooting notes (things that actually went wrong)
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| `mongo-0` in CrashLoopBackOff while MongoDB was healthy | Liveness probe ran `mongosh`, which timed out under the CPU limit | `tcpSocket` probes plus a `startupProbe` |
-| Backend `EAI_AGAIN mongo` | No `mongo` Service existed | Added the headless Service and StatefulSet |
-| AI image: `No module named 'preprocessing'` | `.dockerignore` excluded a file the pickled models import | Removed it from `.dockerignore` |
-| AI image: `_loss` / `InconsistentVersionWarning` | scikit-learn version differed from training | Pinned `scikit-learn==1.8.0` |
-| Frontend `npm ci` failed | Lock file from npm 11, image has npm 10 | Regenerated the lock inside the image's Node |
-| Ingress controller `Pending` on kind | Node lacked the `ingress-ready=true` label | Labelled the node |
-| `/socket.io` Ingress rejected | `Prefix` paths cannot contain a dot | `pathType: ImplementationSpecific` |
-| Browser blank while `curl` worked (WSL) | `wslrelay` resets `port-forward` connections | `port-forward --address 0.0.0.0` and use the WSL IP |
-| `kubectl` TLS handshake timeouts | Docker VM out of memory and thrashing | Freed memory, avoided running two stacks |
-| AWS Service stuck `<pending>` | `OperationNotPermitted`: account cannot create load balancers | Tested through `port-forward`; account issue is outside the code |
