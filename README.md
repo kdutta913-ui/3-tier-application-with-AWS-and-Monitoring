@@ -178,28 +178,5 @@ cd terraform/envs/dev && terraform destroy -var="kubernetes_version=<same versio
 - **Cloud:** remote Terraform state in S3 (versioned, encrypted, not public, native locking); GitHub OIDC role limited
   to this repository's `main` branch and to pushing images; EKS nodes in private subnets.
 
----
 
-## Project status and known limitations
-
-| Area | Status |
-|---|---|
-| Docker images, Compose stack | Done and verified |
-| CI: build, Trivy scan, push to GHCR | Done and verified |
-| Kubernetes on kind (all workloads, probes, ingress, stickiness) | Done and verified |
-| ArgoCD GitOps | Done and verified (Healthy and Synced) |
-| Terraform (state, VPC, EKS, ECR, OIDC) | Validated and planned; applied once for a test on EKS (Pods healthy, PVC on EBS), then destroyed |
-| Weekly rescan workflow | Written, not yet run |
-| Monitoring (`monitoring/`) | Written, **not deployed**: the local VM did not have enough memory |
-| Public load balancer on AWS | Blocked by an AWS account restriction during the test; the app was reached through `kubectl port-forward` |
-
-Known gaps, listed honestly:
-
-- **No automated tests** in the application, so CI proves the images build and are scan-clean, not that the code is correct.
-- **Socket.IO** uses sticky sessions. It works with two replicas for the handshake, but broadcasting across Pods needs a Redis adapter.
-- **Pickled ML models** tie the AI image to scikit-learn 1.8.0. Retraining in a pinned environment is the long-term fix.
-- **MongoDB in the cluster has no authentication** and exists for local and test use. Production should use MongoDB Atlas.
-- **No application-level metrics** (no `/metrics` endpoint), so monitoring would show cluster metrics only.
-- **NetworkPolicies are not written**, and kind's default network plugin would not enforce them.
-- Not yet done: pinning GitHub Actions by commit SHA, pinning the remaining Python dependencies, pushing images to ECR from CI through the OIDC role, and automatically updating image tags for GitOps.
 
