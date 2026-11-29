@@ -1,0 +1,52 @@
+# Alerts for the failures we actually hit while building this project.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ems-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: ems.rules
+      rules:
+        # CrashLoopBackOff (our mongo / backend incidents).
+        - alert: PodRestartingFrequently
+          expr: increase(kube_pod_container_status_restarts_total{namespace="ems"}[15m]) > 3
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} restarted more than 3 times in 15m"
+
+        # Readiness failing: Pod is out of the Service.
+        - alert: PodNotReady
+          expr: kube_pod_status_ready{namespace="ems", condition="true"} == 0
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "{{ $labels.pod }} has been not ready for 5 minutes"
+
+        # OOMKilled (memory limit too low).
+        - alert: ContainerOOMKilled
+          expr: kube_pod_container_status_last_terminated_reason{namespace="ems", reason="OOMKilled"} == 1
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} was OOMKilled: raise its memory limit"
+
+        # Deployment not at desired size.
+        - alert: DeploymentReplicasMismatch
+          expr: kube_deployment_status_replicas_available{namespace="ems"} < kube_deployment_spec_replicas{namespace="ems"}
+          for: 10m
+          labels: { severity: critical }
+          annotations:
+            summary: "{{ $labels.deployment }} has fewer available replicas than desired"
+
+        # Memory close to the limit (before it becomes an OOM).
+        - alert: HighMemoryUsage
+          expr: |
+            max by (pod) (container_memory_working_set_bytes{namespace="ems", container!=""})
+              / max by (pod) (kube_pod_container_resource_limits{namespace="ems", resource="memory"}) > 0.9
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} is using over 90% of its memory limit"

@@ -1,0 +1,33 @@
+# kube-prometheus-stack values, trimmed for a small local cluster.
+# Production: bigger retention, persistent volumes, real Alertmanager receivers.
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits:   { memory: 800Mi }
+    # Pick up PrometheusRule/ServiceMonitor objects from any namespace.
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+
+grafana:
+  # Never commit a real password. Use a Secret in production.
+  admin:
+    existingSecret: ""
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { memory: 256Mi }
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits:   { memory: 64Mi }
+
+# kind exposes these control-plane endpoints differently: scraping them
+# only produces noisy "down" targets here.
+kubeControllerManager: { enabled: false }
+kubeScheduler:         { enabled: false }
+kubeEtcd:              { enabled: false }
+kubeProxy:             { enabled: false }

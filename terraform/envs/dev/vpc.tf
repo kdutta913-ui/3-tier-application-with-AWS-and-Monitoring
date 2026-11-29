@@ -28,10 +28,16 @@ module "vpc" {
   enable_dns_hostnames = true
 
   # Tags the AWS load balancer controller uses to pick subnets.
+  # Two tags are needed: the role tag (public vs internal) AND the cluster tag
+  # (which cluster owns this subnet). Without the cluster tag the load balancer
+  # integration says "could not find any suitable subnets" and the Service
+  # stays <pending> forever.
   public_subnet_tags = {
-    "kubernetes.io/role/elb" = 1
+    "kubernetes.io/role/elb"                    = 1
+    "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
   private_subnet_tags = {
-    "kubernetes.io/role/internal-elb" = 1
+    "kubernetes.io/role/internal-elb"           = 1
+    "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
 }

@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ems
+  namespace: argocd
+spec:
+  project: default
+
+  # WHAT to deploy: manifests in this repo's k8s/ folder.
+  source:
+    repoURL: https://github.com/kdutta913-ui/3-tier-application-with-AWS-and-Monitoring.git
+    targetRevision: main
+    path: k8s
+
+  # WHERE to deploy: this cluster, namespace "ems".
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ems
+
+  syncPolicy:
+    automated:
+      prune: true      # delete cluster objects that were removed from Git
+      selfHeal: true   # undo manual changes made with kubectl
+    syncOptions:
+      - CreateNamespace=true

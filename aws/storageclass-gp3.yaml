@@ -1,0 +1,16 @@
+# AWS only (not in k8s/, so ArgoCD and kind never see it).
+# Default StorageClass backed by EBS gp3 through the EBS CSI driver.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+# Create the disk in the same AZ as the Pod that uses it.
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete
+allowVolumeExpansion: true

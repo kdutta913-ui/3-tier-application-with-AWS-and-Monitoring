@@ -29,9 +29,13 @@ locals {
 resource "aws_s3_bucket" "state" {
   bucket = local.bucket_name
 
-  # Safety: terraform destroy refuses to delete the bucket holding state.
+  # TEMPORARY, to delete the bucket. Restore both guards before reusing this:
+  #   force_destroy = false, prevent_destroy = true
+  # force_destroy empties all object versions so the bucket can be removed.
+  force_destroy = true
+
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = false
   }
 }
 
